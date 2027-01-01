@@ -12,6 +12,16 @@
       "app": "com.apple.tips",
       "file": "packages/com.yourname.trollstoretips-0.1.json",
       "sha256": "358bb8f5fdd1a04015ba60a84182ef6fef7ab3407df858fa99acab8497f73fff"
+    },
+    {
+      "id": "com.chatgpt.lockscreengravity",
+      "name": "LockScreen Gravity",
+      "version": "0.1",
+      "author": "ChatGPT",
+      "description": "Double-tap the Lock Screen wallpaper to make its visible UI elements fall, collide and bounce. Double-tap again to restore them.",
+      "section": "Lock Screen",
+      "file": "packages/com.chatgpt.lockscreengravity-0.1.json",
+      "sha256": "19685359f3eb7e887d498fdc2bc37aac27f452a6f4e1204209142affbaa81bd0"
     }
   ]
 }
