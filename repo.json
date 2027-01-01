@@ -1,0 +1,19 @@
+
+{
+  "name": "jajajajakl",
+  "description": "P",
+  "packages": [
+    {
+      "id": "com.yourname.trollstoretips",
+      "name": "TrollStore Tips",
+      "version": "0.1",
+      "author": "Yjdj",
+      "description": "kkkj.",
+      "section": "Apps",
+      "app": "com.apple.tips",
+      "file": "packages/com.yourname.trollstoretips-0.1.json",
+      "sha256": "d768c7f907859f08bef6555780aeaf62f4cd127d8a9674c7f3364ccacd8f514b"
+    }
+  ],
+  "icon": "icon.png"
+}
