@@ -26,12 +26,12 @@
     {
       "id": "com.chatgpt.harlemshake",
       "name": "Harlem Shake",
-      "version": "0.1",
+      "version": "0.2",
       "author": "ChatGPT (port)",
-      "description": "A Home Screen-only Harlem Shake port: one random icon starts dancing, then SpringBoard views animate in randomized styles. No soundtrack.",
+      "description": "Home Screen Harlem Shake with original wallpaper, page-specific intro icon, and persistent all-page animations. No soundtrack.",
       "section": "Home Screen",
-      "file": "packages/com.chatgpt.harlemshake-0.1.json",
-      "sha256": "e3c2cabad573b3d7481abcd2e5b05f81f4f0f2ab7087671cf8644fea025209f8"
+      "file": "packages/com.chatgpt.harlemshake-0.2.json",
+      "sha256": "7630bb8f9bc3bea88e918e849b1f9ecd875668af1a5c22fb3c735a79e1e703d0"
     }
   ]
 }
