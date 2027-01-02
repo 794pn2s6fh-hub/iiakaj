@@ -16,12 +16,12 @@
     {
       "id": "com.mrp0tat00.gravitylite",
       "name": "Gravity Lite",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "author": "Mr-P0tat00 (modified)",
-      "description": "Gravity Lite physics with lower-overhead Home Screen sensing, Light Shake, and icon-image-only hit testing when labels are hidden.",
+      "description": "Gravity Lite physics with Gravity-style per-list boundaries for pages, dock and folders, plus Home Screen-only shake sensing and optimized page/hit-test handling.",
       "section": "Home Screen",
-      "file": "packages/com.mrp0tat00.gravitylite-1.2.2.json",
-      "sha256": "9f984f94aebd8728252c4e70472f74c3ba41b410ffe4b3b49b4afa28068f809a"
+      "file": "packages/com.mrp0tat00.gravitylite-1.2.3.json",
+      "sha256": "05a3a57d9dc0f061f69134cb378ceaebd019016ca0590b12838c3d10d79f9571"
     }
   ]
 }
