@@ -16,12 +16,12 @@
     {
       "id": "com.mrp0tat00.gravitylite",
       "name": "Gravity Lite",
-      "version": "1.3",
+      "version": "1.2.1",
       "author": "Mr-P0tat00 (modified)",
-      "description": "Gravity Lite physics for Home Screen icons with Home Screen-only shake, double-tap, and automatic triggers.",
+      "description": "Gravity Lite physics for Home Screen icons, with smoother page scrolling and preserved icon positions while apps are open.",
       "section": "Home Screen",
-      "file": "packages/com.mrp0tat00.gravitylite-1.3.json",
-      "sha256": "f4b2e6102830711dec883415a8c9d2b219c77b6a009d8d0a44b0e42dd7f68fcd"
+      "file": "packages/com.mrp0tat00.gravitylite-1.2.1.json",
+      "sha256": "46f9b2c57aee5fd208db1bddd2b5f5eb505f02451b4e4c8fbc9da3a0ebe8599e"
     }
   ]
 }
