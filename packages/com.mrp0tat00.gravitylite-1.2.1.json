@@ -1,0 +1,107 @@
+{
+  "id": "com.mrp0tat00.gravitylite",
+  "name": "Gravity Lite",
+  "version": "1.2.1",
+  "author": "Mr-P0tat00 (modified)",
+  "description": "Gravity Lite physics for Home Screen icons, with smoother page scrolling and preserved icon positions while apps are open.",
+  "section": "Home Screen",
+  "prefs": [
+    {
+      "key": "startBy",
+      "title": "Starts by",
+      "kind": "choice",
+      "options": [
+        "Double tap",
+        "Shaking",
+        "Itself"
+      ],
+      "default": "Itself"
+    },
+    {
+      "key": "includeDock",
+      "title": "Include Dock",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "useAccelerometer",
+      "title": "Follow Device Tilt (Gyroscope)",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "allowsRotation",
+      "title": "Allows Rotation",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "magnitude",
+      "title": "Magnitude",
+      "kind": "slider",
+      "default": 1.0,
+      "min": 0.05,
+      "max": 3.0,
+      "step": 0.05
+    },
+    {
+      "key": "bounce",
+      "title": "Bounce",
+      "kind": "slider",
+      "default": 0.25,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05
+    },
+    {
+      "key": "friction",
+      "title": "Friction",
+      "kind": "slider",
+      "default": 0.1,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05
+    },
+    {
+      "key": "resistance",
+      "title": "Resistance",
+      "kind": "slider",
+      "default": 0.0,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05
+    },
+    {
+      "key": "angularResistance",
+      "title": "Angular Resistance",
+      "kind": "slider",
+      "default": 0.0,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05
+    },
+    {
+      "key": "push",
+      "title": "Push",
+      "kind": "slider",
+      "default": 0.3,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.1
+    },
+    {
+      "key": "shakeStrength",
+      "title": "Shake strength",
+      "kind": "slider",
+      "default": 0.8,
+      "min": 0.3,
+      "max": 2.0,
+      "step": 0.1
+    },
+    {
+      "kind": "note",
+      "title": "Double tap empty Home Screen wallpaper to start with Push. Shaking starts after 0.25 seconds and has no initial Push. Itself keeps the original automatic start. App icons remain tappable."
+    }
+  ],
+  "script": "// Gravity Lite - modified for jinsb.\n// Base: Gravity Lite 1.1 by Mr-P0tat00 (Julio Verne's Gravity port).\n// Shake detection / initial-push interaction adapted from Gravity 0.2 by Lumid.\n// Original SBIconView instances stay in SpringBoard's view hierarchy so icons remain tappable.\n\nlet enabled = true;\nlet active = false;\nlet busy = false;\nlet state = null;\nlet motion = null;\nlet motionTimer = null;\nlet motionBusy = false;\nlet tiltTicks = 0;\nlet orientation = 1;\nlet shakeMean = [0, -1, 0];\nlet shakeSide = null;\nlet shakeTurns = [];\nlet shakeQuietUntil = 0;\nlet pendingTrigger = false;\nlet lastWallpaperTrigger = 0;\n\nfunction isNumber(v, fallback) {\n  const n = Number(v);\n  return isFinite(n) ? n : fallback;\n}\n\nfunction clamp(v, lo, hi, fallback) {\n  return Math.max(lo, Math.min(hi, isNumber(v, fallback)));\n}\n\nfunction config() {\n  const startBy = String(pref(\"startBy\") || \"Itself\");\n  return {\n    startBy: startBy === \"Double tap\" || startBy === \"Shaking\" ? startBy : \"Itself\",\n    includeDock: pref(\"includeDock\") === true,\n    useAccelerometer: pref(\"useAccelerometer\") !== false,\n    allowsRotation: pref(\"allowsRotation\") !== false,\n    magnitude: clamp(pref(\"magnitude\"), 0.05, 3.0, 1.0),\n    bounce: clamp(pref(\"bounce\"), 0.0, 1.0, 0.25),\n    friction: clamp(pref(\"friction\"), 0.0, 1.0, 0.1),\n    resistance: clamp(pref(\"resistance\"), 0.0, 1.0, 0.0),\n    angularResistance: clamp(pref(\"angularResistance\"), 0.0, 1.0, 0.0),\n    push: clamp(pref(\"push\"), 0.0, 1.0, 0.3),\n    shakeStrength: clamp(pref(\"shakeStrength\"), 0.3, 2.0, 0.8)\n  };\n}\n\nfunction className(obj) {\n  try { return String(obj.class()); } catch (e) { return \"\"; }\n}\n\nfunction hostFor(list) {\n  let view = list;\n  for (let depth = 0; depth < 8 && view; depth++) {\n    const cn = className(view);\n    if (cn === \"SBRootFolderView\") return view;\n    if (cn === \"SBHomeScreenWindow\") return view;\n    try { view = view.superview(); } catch (e) { return null; }\n  }\n  return null;\n}\n\nfunction frontmostApplication() {\n  try {\n    const app = cls(\"UIApplication\").sharedApplication();\n    if (app && app.respondsToSelector_(\"_accessibilityFrontMostApplication\")) {\n      return app.call(\"_accessibilityFrontMostApplication\");\n    }\n  } catch (e) {}\n  return null;\n}\n\nfunction deviceIsLocked() {\n  try {\n    const manager = cls(\"SBLockScreenManager\");\n    const lock = manager && manager.respondsToSelector_(\"sharedInstance\") ? manager.sharedInstance() : null;\n    return !!(lock && lock.respondsToSelector_(\"isUILocked\") && lock.isUILocked());\n  } catch (e) {}\n  return false;\n}\n\nfunction homeHost() {\n  const lists = views(\"SBIconListView\");\n  for (let i = 0; i < lists.length; i++) {\n    const list = lists[i];\n    try {\n      const cn = className(list);\n      if (cn !== \"SBIconListView\" && cn !== \"SBRootIconListView\" && cn !== \"SBDockIconListView\") continue;\n      const window = list.window();\n      if (!window || window.isHidden() || window.alpha() < 0.05) continue;\n      if (className(window) !== \"SBHomeScreenWindow\") continue;\n      const host = hostFor(list);\n      if (!host) continue;\n      const frame = list.convertRect_toView_(list.bounds(), host);\n      const bounds = host.bounds();\n      if (!frame || !bounds) continue;\n      const w = Math.min(frame[0] + frame[2], bounds[0] + bounds[2]) - Math.max(frame[0], bounds[0]);\n      const h = Math.min(frame[1] + frame[3], bounds[1] + bounds[3]) - Math.max(frame[1], bounds[1]);\n      if (w > 20 && h > 20) return host;\n    } catch (e) {}\n  }\n  return null;\n}\n\nfunction collectLists(host, cfg) {\n  const out = [];\n  const lists = views(\"SBIconListView\");\n  const bounds = host.bounds();\n  for (let i = 0; i < lists.length; i++) {\n    const list = lists[i];\n    try {\n      const cn = className(list);\n      if (cn !== \"SBIconListView\" && cn !== \"SBRootIconListView\" && cn !== \"SBDockIconListView\") continue;\n      if (cn === \"SBDockIconListView\" && !cfg.includeDock) continue;\n      if (list.isHidden() || list.alpha() < 0.05) continue;\n      const window = list.window();\n      if (!window || window.isHidden() || window.alpha() < 0.05) continue;\n      if (className(window) !== \"SBHomeScreenWindow\") continue;\n      const frame = list.convertRect_toView_(list.bounds(), host);\n      if (!frame) continue;\n      const overlapW = Math.min(frame[0] + frame[2], bounds[0] + bounds[2]) - Math.max(frame[0], bounds[0]);\n      const overlapH = Math.min(frame[1] + frame[3], bounds[1] + bounds[3]) - Math.max(frame[1], bounds[1]);\n      if (overlapW <= 20 || overlapH <= 20) continue;\n      out.push(list);\n    } catch (e) {}\n  }\n  return out;\n}\n\nfunction stopMotion() {\n  if (motionTimer) {\n    try { motionTimer(); } catch (e) {}\n    motionTimer = null;\n  }\n  const m = motion;\n  motion = null;\n  if (m) {\n    try { m.stopAccelerometerUpdates(); } catch (e) {}\n  }\n  motionBusy = false;\n}\n\nfunction resetShakeDetector() {\n  shakeMean = [0, -1, 0];\n  shakeSide = null;\n  shakeTurns = [];\n  shakeQuietUntil = 0;\n}\n\nfunction screenOrientation() {\n  try {\n    const app = cls(\"UIApplication\").sharedApplication();\n    const scene = app.connectedScenes().anyObject();\n    if (scene) {\n      const o = Number(scene.interfaceOrientation());\n      if (o >= 1 && o <= 4) return o;\n    }\n  } catch (e) {}\n  try {\n    const o = Number(cls(\"UIDevice\").currentDevice().orientation());\n    if (o >= 1 && o <= 4) return o;\n  } catch (e) {}\n  return 1;\n}\n\nfunction updateGravityFromMotion(a) {\n  if (!active || !state || !state.gravity || !a || a.length < 2) return;\n  const x = Number(a[0]);\n  const y = Number(a[1]);\n  if (!isFinite(x) || !isFinite(y)) return;\n  if (Math.sqrt(x * x + y * y) < 0.08) return;\n  if (tiltTicks <= 0) {\n    orientation = screenOrientation();\n    tiltTicks = 15;\n  }\n  tiltTicks--;\n  let angle;\n  if (orientation === 2) angle = Math.atan2(y, -x);\n  else if (orientation === 3) angle = Math.atan2(-x, -y);\n  else if (orientation === 4) angle = Math.atan2(x, y);\n  else angle = Math.atan2(-y, x);\n  if (!isFinite(angle)) return;\n  state.gravity.setAngle_(angle);\n  state.gravity.setMagnitude_(state.magnitude);\n}\n\nfunction detectShake(a, now, threshold) {\n  if (!a || a.length < 3) return false;\n  const j = [Number(a[0]) - shakeMean[0], Number(a[1]) - shakeMean[1], Number(a[2]) - shakeMean[2]];\n  const g = Math.hypot(j[0], j[1], j[2]);\n  shakeMean = shakeMean.map((v, i) => v + 0.1 * j[i]);\n  if (g <= threshold || now < shakeQuietUntil || (shakeSide && j[0] * shakeSide[0] + j[1] * shakeSide[1] + j[2] * shakeSide[2] >= 0)) return false;\n  shakeSide = j;\n  shakeTurns = shakeTurns.filter(t => now - t < 1200);\n  shakeTurns.push(now);\n  if (shakeTurns.length < 4) return false;\n  shakeTurns = [];\n  shakeSide = null;\n  shakeQuietUntil = now + 1500;\n  return true;\n}\n\nfunction motionTick() {\n  if (motionBusy || !motion) return;\n  motionBusy = true;\n  try {\n    const cfg = config();\n    if (!enabled || !homeHost()) return;\n    const data = motion.accelerometerData();\n    if (!data) return;\n    const a = data.acceleration();\n    if (!a || a.length < 3) return;\n\n    if (active && cfg.useAccelerometer) updateGravityFromMotion(a);\n\n    if (cfg.startBy === \"Shaking\" && detectShake(a, Date.now(), cfg.shakeStrength)) {\n      if (!pendingTrigger) {\n        pendingTrigger = true;\n        // Deliberate 250 ms pause so a shake is not interpreted as an immediate impulse.\n        after(0.25, () => {\n          pendingTrigger = false;\n          if (!enabled || config().startBy !== \"Shaking\" || !homeHost()) return;\n          if (active) stop();\n          else apply(0);\n        });\n      }\n    }\n  } catch (e) {\n    log(\"Gravity Lite motion:\", e);\n  } finally {\n    motionBusy = false;\n  }\n}\n\nfunction syncMotion() {\n  const cfg = config();\n  const home = enabled && !!homeHost();\n  const shouldRun = home && (cfg.startBy === \"Shaking\" || (active && cfg.useAccelerometer));\n  if (!shouldRun) {\n    if (motion || motionTimer) stopMotion();\n    return;\n  }\n  if (motion && motionTimer) return;\n  try {\n    let managerClass = cls(\"CMMotionManager\");\n    if (!managerClass) {\n      try {\n        const bundle = cls(\"NSBundle\").call(\"bundleWithPath:\", \"/System/Library/Frameworks/CoreMotion.framework\");\n        if (bundle) bundle.load();\n      } catch (e) {}\n      managerClass = cls(\"CMMotionManager\");\n    }\n    if (!managerClass) {\n      log(\"Gravity Lite: CMMotionManager is not available\");\n      return;\n    }\n    const m = managerClass.alloc().init();\n    if (!m || !m.isAccelerometerAvailable()) {\n      log(\"Gravity Lite: accelerometer is not available\");\n      return;\n    }\n    try { m.setAccelerometerUpdateInterval_(1 / 30); } catch (e) {}\n    m.startAccelerometerUpdates();\n    motion = m;\n    tiltTicks = 0;\n    orientation = 1;\n    resetShakeDetector();\n    motionTimer = every(0.03, motionTick);\n  } catch (e) {\n    log(\"Gravity Lite: motion failed:\", e);\n    stopMotion();\n  }\n}\n\nfunction animateBack(entry, oldCenter, oldTransform) {\n  try {\n    const layer = entry.view.layer();\n    const addSpring = (path, from) => {\n      const animation = cls(\"CASpringAnimation\").call(\"animationWithKeyPath:\", path);\n      animation.call(\"setAdditive:\", true);\n      animation.call(\"setFromValue:\", from);\n      animation.call(\"setToValue:\", 0);\n      animation.call(\"setDamping:\", 16);\n      animation.call(\"setStiffness:\", 140);\n      animation.call(\"setDuration:\", 0.9);\n      layer.call(\"addAnimation:forKey:\", animation, \"gravity.\" + path);\n    };\n    addSpring(\"position.x\", oldCenter[0] - entry.center[0]);\n    addSpring(\"position.y\", oldCenter[1] - entry.center[1]);\n    addSpring(\"transform.rotation.z\", Math.atan2(oldTransform[1], oldTransform[0]));\n  } catch (e) {}\n}\n\nfunction restore() {\n  const s = state;\n  state = null;\n  active = false;\n  if (!s) return;\n  try { if (s.animator) s.animator.removeAllBehaviors(); } catch (e) {}\n  for (let i = 0; i < s.icons.length; i++) {\n    const entry = s.icons[i];\n    try {\n      const oldCenter = entry.view.center();\n      const oldTransform = entry.view.transform();\n      entry.view.call(\"setTransform:\", entry.transform);\n      entry.view.call(\"setCenter:\", entry.center);\n      animateBack(entry, oldCenter, oldTransform);\n    } catch (e) {}\n  }\n}\n\nfunction stop() {\n  restore();\n  syncMotion();\n}\n\nfunction apply(initialPush) {\n  if (!enabled || active || busy) return false;\n  busy = true;\n  try {\n    const cfg = config();\n    const host = homeHost();\n    if (!host) return false;\n\n    const lists = collectLists(host, cfg);\n    if (!lists.length) return false;\n\n    const bounds = host.bounds();\n    if (!bounds || bounds[2] < 40 || bounds[3] < 40) return false;\n\n    const icons = [];\n    const seen = [];\n    for (let l = 0; l < lists.length; l++) {\n      let subs = [];\n      try { subs = lists[l].subviews(); } catch (e) {}\n      for (let i = 0; i < subs.length && i < 128; i++) {\n        const icon = subs[i];\n        try {\n          if (!icon.isKindOfClass_(cls(\"SBIconView\"))) continue;\n          if (icon.isHidden() || icon.alpha() < 0.05) continue;\n          const frame = icon.frame();\n          if (!frame || frame[2] < 4 || frame[3] < 4) continue;\n          let duplicate = false;\n          for (let k = 0; k < seen.length; k++) if (seen[k] === icon) { duplicate = true; break; }\n          if (duplicate) continue;\n          seen.push(icon);\n          icons.push({\n            view: icon,\n            center: icon.center(),\n            transform: icon.transform()\n          });\n        } catch (e) {}\n      }\n    }\n\n    if (!icons.length) return false;\n    const items = icons.map(x => x.view);\n\n    // Unlike the original overlay implementation, the real SBIconViews are the dynamic items.\n    // They remain hit-testable and can still launch apps while physics is active.\n    const collision = cls(\"UICollisionBehavior\").alloc().initWithItems_(items);\n    if (collision) {\n      collision.setTranslatesReferenceBoundsIntoBoundary_(true);\n      try { collision.setCollisionMode_(3); } catch (e) {}\n    }\n\n    const itemBehavior = cls(\"UIDynamicItemBehavior\").alloc().initWithItems_(items);\n    if (itemBehavior) {\n      itemBehavior.setElasticity_(cfg.bounce);\n      itemBehavior.setFriction_(cfg.friction);\n      itemBehavior.setDensity_(1.0);\n      itemBehavior.setResistance_(cfg.resistance);\n      itemBehavior.setAngularResistance_(cfg.angularResistance);\n      itemBehavior.setAllowsRotation_(cfg.allowsRotation);\n    }\n\n    const gravity = cls(\"UIGravityBehavior\").alloc().initWithItems_(items);\n    if (gravity) {\n      gravity.setAngle_(Math.PI / 2);\n      gravity.setMagnitude_(cfg.magnitude);\n    }\n\n    const animator = cls(\"UIDynamicAnimator\").alloc().initWithReferenceView_(host);\n    if (!animator) return false;\n    if (collision) animator.addBehavior_(collision);\n    if (itemBehavior) animator.addBehavior_(itemBehavior);\n    if (gravity) animator.addBehavior_(gravity);\n\n    const push = Math.max(0, Math.min(1, isNumber(initialPush, 0)));\n    if (itemBehavior && push > 0) {\n      for (let i = 0; i < items.length; i++) {\n        try {\n          itemBehavior.call(\"addLinearVelocity:forItem:\", [(Math.random() - 0.5) * 1600 * push, -Math.random() * 1500 * push], items[i]);\n          itemBehavior.call(\"addAngularVelocity:forItem:\", (Math.random() - 0.5) * 10 * push, items[i]);\n        } catch (e) {}\n      }\n    }\n\n    state = {\n      animator: animator,\n      icons: icons,\n      collision: collision,\n      itemBehavior: itemBehavior,\n      gravity: gravity,\n      magnitude: cfg.magnitude\n    };\n    active = true;\n    syncMotion();\n    return true;\n  } catch (e) {\n    log(\"Gravity Lite failed:\", e);\n    restore();\n    return false;\n  } finally {\n    busy = false;\n  }\n}\n\nfunction restartForSettings() {\n  const wasEnabled = enabled;\n  stop();\n  pendingTrigger = false;\n  resetShakeDetector();\n  if (!wasEnabled) return;\n  const cfg = config();\n  syncMotion();\n  if (cfg.startBy === \"Itself\") {\n    after(0.25, () => { if (enabled && config().startBy === \"Itself\" && !active) apply(0); });\n  }\n}\n\nfunction isWallpaperTouch(touch) {\n  try {\n    let view = touch.view();\n    let inIconList = false;\n    let homeWindow = false;\n    for (let depth = 0; depth < 14 && view; depth++) {\n      const cn = className(view);\n      if (cn === \"SBIconView\" || cn.indexOf(\"Widget\") >= 0 || cn.indexOf(\"FolderIcon\") >= 0) return false;\n      if (cn === \"SBDockIconListView\") return false;\n      if (cn === \"SBIconListView\" || cn === \"SBRootIconListView\") inIconList = true;\n      let window = null;\n      try { window = view.window(); } catch (e) {}\n      if (window && className(window) === \"SBHomeScreenWindow\") homeWindow = true;\n      try { view = view.superview(); } catch (e) { break; }\n    }\n    return homeWindow && inIconList;\n  } catch (e) {}\n  return false;\n}\n\n// Double-tap only when the hit-tested view is empty Home Screen background, never an icon/widget/dock.\nhook(\"UIApplication\", \"sendEvent:\", (self, orig, event) => {\n  let trigger = false;\n  try {\n    if (enabled && String(pref(\"startBy\") || \"Itself\") === \"Double tap\") {\n      const set = event.allTouches();\n      const touches = set ? set.allObjects() : [];\n      for (let i = 0; i < touches.length; i++) {\n        const touch = touches[i];\n        if (Number(touch.phase()) !== 3 || Number(touch.tapCount()) < 2) continue;\n        if (isWallpaperTouch(touch)) { trigger = true; break; }\n      }\n    }\n  } catch (e) {}\n  orig(event);\n  if (trigger && Date.now() - lastWallpaperTrigger > 450) {\n    lastWallpaperTrigger = Date.now();\n    after(0.02, () => {\n      if (!enabled || config().startBy !== \"Double tap\" || !homeHost()) return;\n      if (active) stop();\n      else apply(config().push);\n    });\n  }\n});\n\n// In automatic mode, entering the Home Screen starts the original Gravity Lite effect.\nhook(\"SBRootFolderController\", \"viewDidAppear:\", (self, orig, animated) => {\n  orig(animated);\n  if (enabled && config().startBy === \"Itself\" && !active) after(0.35, () => {\n    if (enabled && config().startBy === \"Itself\" && !active) apply(0);\n  });\n});\n\n// Do not restore icon positions in viewWillDisappear: SpringBoard also sends this\n// during app presentation. The watchdog below distinguishes an app from the lock screen.\n\n// Deliberately do not stop/rebuild physics while pages are moving.\n// The original SBIconViews and their existing animator stay alive throughout the swipe.\n\nhook(\"SBRootFolderController\", \"folderViewDidEndScrolling:\", (self, orig, folderView) => {\n  orig(folderView);\n  if (enabled && config().startBy === \"Itself\" && !active) after(0.35, () => {\n    if (enabled && config().startBy === \"Itself\" && !active) apply(0);\n  });\n});\n\nonPrefs(() => restartForSettings());\nonSwitch(on => {\n  enabled = on;\n  if (!on) stop();\n  else if (config().startBy === \"Itself\") after(0.3, () => { if (enabled && !active) apply(0); });\n  syncMotion();\n});\n\n// Watchdog: keep the live physics world and icon positions while an app is in front.\n// Stop only the accelerometer polling while Home Screen is covered; resume it on return.\n// The lock screen still restores the original layout, as in the previous version.\nlet checking = false;\nlet homeUnavailableSince = 0;\nevery(0.5, () => {\n  if (checking || busy) return;\n  checking = true;\n  try {\n    const home = homeHost();\n    const cfg = config();\n    const now = Date.now();\n    if (!enabled) {\n      if (active) stop();\n      homeUnavailableSince = 0;\n    } else if (home) {\n      homeUnavailableSince = 0;\n      if (!active && cfg.startBy === \"Itself\") apply(0);\n    } else if (active) {\n      if (frontmostApplication()) {\n        // Preserve state, animator, centers and transforms across app presentation.\n        homeUnavailableSince = 0;\n        if (motion || motionTimer) stopMotion();\n      } else if (deviceIsLocked()) {\n        stop();\n        homeUnavailableSince = 0;\n      } else {\n        // Allow SpringBoard's app-transition state to settle before treating this as a lock/exit.\n        if (!homeUnavailableSince) homeUnavailableSince = now;\n        if (now - homeUnavailableSince > 8000) {\n          stop();\n          homeUnavailableSince = 0;\n        }\n      }\n    }\n    syncMotion();\n  } catch (e) {\n  } finally {\n    checking = false;\n  }\n});\n\nafter(1.0, () => {\n  if (enabled && config().startBy === \"Itself\" && !active) apply(0);\n  syncMotion();\n});\n"
+}
